@@ -21,7 +21,7 @@ A full tiger-style review reads the skill's three reference files, and some of t
 
 `zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.6.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
 
-`zig-017`'s "Before you call it done" list says that `grep -n 'a \*\* b'` returns nothing. That pattern matches only the literal text `a ** b`, so it misses real sites such as `[1]u8{0} ** 4096`. Run `grep -rn '\*\*' --include='*.zig' .` instead, as `references/zig-0.17-changes.md` does, and ignore matches in comments, in strings, and in pointer-to-pointer types such as `**u8`.
+`zig-017`'s "Before you call it done" list says that `grep -n 'a \*\* b'` returns nothing. That pattern matches only the literal text `a ** b`, so it misses real sites such as `[1]u8{0} ** 4096`. Run `grep -rn '\*\*' --include='*.zig' --exclude-dir=zig-pkg --exclude-dir=.zig-cache --exclude-dir=zig-out .` instead. It uses the pattern from `references/zig-0.17-changes.md` and skips fetched packages and build output, which are not this project's code and which you do not edit. Ignore matches in comments, in strings, and in pointer-to-pointer types such as `**u8`.
 
 ## baskingspot libraries
 
