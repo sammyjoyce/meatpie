@@ -15,6 +15,10 @@ The repo has no `build.zig` yet. Run `zig init` before the first `zig fetch --sa
 - Load `zig-017` before you write, port, or review Zig in this repo.
 - Load `tiger-style` for a safety review, or when the user asks for Tiger Style. This project has not adopted Tiger Style, so new code does not have to follow it.
 
+A full tiger-style review reads the skill's three reference files, and some of their rules conflict with `SKILL.md` or with this file. Where a reference and `SKILL.md` disagree, `SKILL.md` wins: rank return types `void` > `enum` > `u64`, and treat assertion count as a signal, not a quota. Skip the Tracy-zone rules in `SKILL.md` (Performance) and `references/performance.md`, and the zero-dependency rule in `references/developer-experience.md`. This project does not depend on `tracy`, and [Add a library](#add-a-library) decides dependencies.
+
+`.agents/skills/LICENSE` is the MIT license of baskingspot/skills at the pinned commit, and it covers both skills. Where `tiger-style` says "this repo", it means baskingspot/skills.
+
 `zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.6.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
 
 ## baskingspot libraries
@@ -64,7 +68,8 @@ baskingspot publishes the Zig libraries below. This project depends on none of t
 
 ### TLS
 
-The `tls` v0.4.6 release defaults to the `auto` crypto backend, which links libcrypto. The dev shell has no libcrypto, so the build fails with `unable to find dynamic system library "crypto"`. Choose one of these fixes, and say which one you chose in your reply.
+The `tls` v0.4.6 release defaults to the `auto` crypto backend, which links libcrypto. The dev shell has no libcrypto, so the build fails with `unable to find dynamic system library "crypto"`.
 
-- Pass `.crypto = .native` to `b.dependency("tls", ...)`. The `native` backend needs no system library. The tls guide says that `native` is for development and not for production.
-- Add `openssl` and `pkg-config` to `packages` in `flake.nix`. TLS through `http` or `grpc` (`.tls = true`) needs this fix, because neither library passes `.crypto` to `tls`.
+- By default, add `openssl` and `pkg-config` to `packages` in `flake.nix`, and pass `.crypto = .openssl` to `b.dependency("tls", ...)`. The tls guide says that production builds must select `openssl` or `aws-lc`.
+- For TLS through `http` or `grpc` (`.tls = true`), only the `flake.nix` change applies. Neither library passes `.crypto` to `tls`, so `tls` uses `auto` and finds openssl through `pkg-config`. The `native` option below is not available there.
+- Use `.crypto = .native` only for a development build that will not ship. The `native` backend needs no system library, but the tls guide says that it is not for production. Put a comment above the `b.dependency("tls", ...)` call that says the backend is development-only, and say in your reply that you chose it.
