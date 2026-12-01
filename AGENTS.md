@@ -17,7 +17,7 @@ The repo has no `build.zig` yet. Run `zig init` before the first `zig fetch --sa
 
 A full tiger-style review reads the skill's three reference files, and some of their rules conflict with `SKILL.md` or with this file. Where a reference and `SKILL.md` disagree, `SKILL.md` wins: rank return types `void` > `enum` > `u64`, and treat assertion count as a signal, not a quota. Skip the Tracy-zone rules in `SKILL.md` (Performance) and `references/performance.md`, and the zero-dependency rule in `references/developer-experience.md`. This project does not depend on `tracy`, and [Add a library](#add-a-library) decides dependencies.
 
-`.agents/skills/LICENSE` is the MIT license of baskingspot/skills at the pinned commit, and it covers both skills. Where `tiger-style` says "this repo", it means baskingspot/skills.
+`.agents/skills/LICENSE` is the MIT license of baskingspot/skills at the pinned commit, and it covers both skills. Where `tiger-style` says "this repo", it means baskingspot/skills. `tiger-style` adapts TigerBeetle's `TIGER_STYLE.md` and quotes some of its sentences. TigerBeetle is under the Apache License 2.0, so `.agents/skills/LICENSE-tigerbeetle` carries that license, copied from tigerbeetle/tigerbeetle at commit 0aeb306.
 
 `zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.6.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
 
