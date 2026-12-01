@@ -12,12 +12,23 @@ The repo has no `build.zig` yet. Run `zig init` before the first `zig fetch --sa
 
 `.agents/skills/` holds two skills from [baskingspot/skills](https://github.com/baskingspot/skills). `skills-lock.json` records the commit that they came from. To update them, run `npx skills update -p`.
 
-- Load `zig-017` before you write, port, or review Zig in this repo.
-- Load `tiger-style` for a safety review, or when the user asks for Tiger Style. This project has not adopted Tiger Style, so new code does not have to follow it.
+Load `zig-017` and `tiger-style` before you write, port, or review Zig in this repo. This file names only the points where the two skills disagree. The rules are in the skills.
 
-A full tiger-style review reads the skill's three reference files, and some of their rules conflict with `SKILL.md` or with this file. Where a reference and `SKILL.md` disagree, `SKILL.md` wins: rank return types `void` > `enum` > `u64`, and treat assertion count as a signal, not a quota. Skip the Tracy-zone rules in `SKILL.md` (Performance) and `references/performance.md`, and the zero-dependency rule in `references/developer-experience.md`. This project does not depend on `tracy`, and [Add a library](#add-a-library) decides dependencies.
+This project follows Tiger Style. `tiger-style` sets the style of all Zig in this repo. `zig-017` supplies the Zig 0.17 API, the build wiring, and the style rules that `tiger-style` does not cover. Where the two skills disagree, `tiger-style` wins. Four disagreements change the code that you write. `tiger-style/SKILL.md` names the first three:
 
-`zig-017` sets this project's style. `tiger-style/SKILL.md` says that it wins where it disagrees with the project's default style, and `zig-017/references/style.md` agrees, but both tie that rule to a project that adopts Tiger Style on purpose. This project has not, so `zig-017` wins. In a safety review, use `tiger-style` for safety findings such as unchecked input, unbounded loops and queues, and missing assertions on invariants. Where `tiger-style` and `zig-017` differ on style, follow `zig-017` and do not report the difference. That covers the three disagreements `tiger-style/SKILL.md` names: keep a value-returning `init` (`var server: Server = try .init(...)`) rather than an out-pointer `init`, and keep a `switch` expression that returns (`zig-017` also uses `return if`) rather than nested `if`/`else`. A function over 70 lines can be a `zig-017` style note but not a hard-limit finding. It also covers smaller differences such as declaration order. Report Tiger Style differences only when the user asks for a Tiger Style review.
+- `init` writes through an out-pointer, `fn init(target: *T) !void`. Do not write an `init` that returns the value, such as `var server: Server = try .init(...)`.
+- 70 lines per function is a hard limit.
+- Branching is explicit and split into nested `if`/`else`. `zig-017`'s rule to write control flow as an expression (`return switch (...)`, `return if (...)`) does not apply.
+- A struct lists its fields first, then its types, then its methods. `const T = @This();` is the last line of the types. Do not put it above the fields, where `zig-017` puts it.
+
+`tiger-style` also wins any difference that this list does not name. In a review, report a difference from `tiger-style` as a finding.
+
+The skill's three reference files hold the full rules. Read the one that matches the work, and read all three for a full review. Where a reference and `SKILL.md` disagree, `SKILL.md` wins: rank return types `void` > `enum` > `u64`, and treat assertion count as a signal, not a quota.
+
+This project keeps two exceptions to Tiger Style:
+
+- Dependencies. `references/developer-experience.md` allows no dependency beyond the Zig toolchain. This project adds a library when a task needs one, and [baskingspot libraries](#baskingspot-libraries) says when.
+- Tracy zones. `SKILL.md` (Performance) and `references/performance.md` ask for a Tracy zone in every extracted function. Skip those rules until the project depends on `tracy`.
 
 `.agents/skills/LICENSE` is the MIT license of baskingspot/skills at the pinned commit, and it covers both skills. Where `tiger-style` says "this repo", it means baskingspot/skills. `tiger-style` adapts TigerBeetle's `TIGER_STYLE.md` and quotes some of its sentences. TigerBeetle is under the Apache License 2.0, so `.agents/skills/LICENSE-tigerbeetle` carries that license, copied from tigerbeetle/tigerbeetle at commit 0aeb306.
 
