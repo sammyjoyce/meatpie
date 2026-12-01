@@ -1,0 +1,70 @@
+# AGENTS.md
+
+Working notes for AI coding agents in meatpie.
+
+## Toolchain
+
+`flake.nix` pins Zig 0.17. `direnv allow` or `nix develop` puts `zig`, `zls`, `ziglint`, and `zigdoc` on `PATH`.
+
+The repo has no `build.zig` yet. Run `zig init` before the first `zig fetch --save`, which fails without a `build.zig`.
+
+## Skills
+
+`.agents/skills/` holds two skills from [baskingspot/skills](https://github.com/baskingspot/skills). `skills-lock.json` records the commit that they came from. To update them, run `npx skills update -p`.
+
+- Load `zig-017` before you write, port, or review Zig in this repo.
+- Load `tiger-style` for a safety review, or when the user asks for Tiger Style. This project has not adopted Tiger Style, so new code does not have to follow it.
+
+`zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.6.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
+
+## baskingspot libraries
+
+baskingspot publishes the Zig libraries below. This project depends on none of them yet. Add a library only when the task needs what the library does and `std` does not already do it. [llms.txt](https://baskingspot.dev/llms.txt) has the current list.
+
+| Library        | Add it when the task needs                                                                                                                                                                                 | On Zig 0.17.1                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `stdx`         | Fixed-capacity containers, strict integer parsing, IPv4 and CIDR types, Bloom filters, a B-tree, an LRU cache, UUIDs, dotenv, JSON with comments, or timers. The guide's Modules table lists every export. | v0.6.0 builds                                                                      |
+| `testingx`     | A plain-text test runner, Go-style benchmarks that `benchstat` can compare, or fixtures decoded at compile time.                                                                                           | v0.6.0 builds                                                                      |
+| `cli`          | Command-line flag parsing with `-xvf`, `--out=file`, `--`, and subcommands.                                                                                                                                | v0.4.0 builds                                                                      |
+| `fastmem`      | Faster `memcpy`, `memmove`, and `memset` than compiler-rt.                                                                                                                                                 | v0.3.0 builds                                                                      |
+| `uring`        | An io_uring completion loop. Linux only.                                                                                                                                                                   | v0.4.0 builds                                                                      |
+| `metrics`      | Prometheus text exposition, with counters, gauges, and histograms. It has no HTTP endpoint.                                                                                                                | v0.6.0 builds                                                                      |
+| `tracy`        | Tracy profiler zones, plots, messages, and allocation tracking.                                                                                                                                            | v0.1.0 builds                                                                      |
+| `http`         | HTTP/1.1 or HTTP/2 parsers, sans-I/O connection machines, server engines, or a client.                                                                                                                     | v0.8.2 builds. For TLS, see [TLS](#tls).                                           |
+| `tls`          | TLS 1.3.                                                                                                                                                                                                   | v0.4.6 builds with `.crypto` set. See [TLS](#tls).                                 |
+| `grpc`         | A gRPC client or server, with no code generation.                                                                                                                                                          | v0.3.3 builds. For TLS, see [TLS](#tls).                                           |
+| `websocket`    | WebSocket frames and the upgrade handshake. It does no I/O.                                                                                                                                                | v0.3.0 builds                                                                      |
+| `pg`           | PostgreSQL wire-protocol message codecs. The caller owns the socket and the connection logic.                                                                                                              | v0.1.0 builds                                                                      |
+| `sigv4`        | AWS Signature Version 4 request signing. It sends nothing.                                                                                                                                                 | v0.1.0 builds                                                                      |
+| `compress`     | Snappy, LZ4, DEFLATE, gzip, zlib, Zstandard, or Brotli.                                                                                                                                                    | v0.4.0 builds                                                                      |
+| `image`        | PNG, JPEG, GIF, WebP, TIFF, or JPEG XL decoding or encoding.                                                                                                                                               | v0.1.0 does not build. It supports Zig 0.16 only.                                  |
+| `toml`         | TOML 1.1.0 parsing or writing.                                                                                                                                                                             | v0.3.0 builds                                                                      |
+| `json5`        | JSON5 parsing into `std.json.Value`.                                                                                                                                                                       | v0.2.0 builds                                                                      |
+| `html`         | HTML parsing by the WHATWG algorithm.                                                                                                                                                                      | Does not build. It supports Zig 0.16 only, and its guide says not to depend on it. |
+| `protobuf`     | The Protocol Buffers wire format, or typed encode and decode over plain structs.                                                                                                                           | v0.2.0 builds                                                                      |
+| `bencode`      | Bencode reading or writing.                                                                                                                                                                                | v0.2.0 builds                                                                      |
+| `utf`          | SIMD Unicode validation and transcoding, or SIMD base64.                                                                                                                                                   | v0.2.4 builds                                                                      |
+| `aho-corasick` | Multi-pattern string search.                                                                                                                                                                               | v0.1.0 builds                                                                      |
+
+"Builds" means that on 2026-12-01 the release fetched, its build script configured, and a test that imports the module compiled and passed.
+
+### Add a library
+
+1. Read the guide at `https://baskingspot.dev/<name>/index.md`.
+2. Run the `zig fetch --save` line from the Install section of the guide. That line names the current release.
+3. Copy the `build.zig` lines from the same section.
+4. Run `zig build`. If the build fails inside `zig-pkg/<name>-<version>-<hash>/build.zig`, the release does not support this Zig version. Remove the dependency and follow `zig-017`, which says what to write in its place.
+5. Check each symbol against the source in `zig-pkg/<name>-<version>-<hash>/src/` before you use it. The guide and the release can disagree.
+
+### Look up an API
+
+- For `std`, run `zigdoc` with the symbol, such as `zigdoc std.mem.Allocator`.
+- For a library, read `zig-pkg/<name>-<version>-<hash>/src/`. That directory is the release that the project builds against. `zigdoc` 0.6.0 cannot read a dependency on Zig 0.17. It stops with `error: UnsupportedZigVersion`.
+- Most libraries publish an API reference at `https://baskingspot.dev/<name>/api/`. `sigv4` and `bencode` do not.
+
+### TLS
+
+The `tls` v0.4.6 release defaults to the `auto` crypto backend, which links libcrypto. The dev shell has no libcrypto, so the build fails with `unable to find dynamic system library "crypto"`. Choose one of these fixes, and say which one you chose in your reply.
+
+- Pass `.crypto = .native` to `b.dependency("tls", ...)`. The `native` backend needs no system library. The tls guide says that `native` is for development and not for production.
+- Add `openssl` and `pkg-config` to `packages` in `flake.nix`. TLS through `http` or `grpc` (`.tls = true`) needs this fix, because neither library passes `.crypto` to `tls`.
