@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "hand-coded": {
+      "source": "sammyjoyce/hand-coded",
+      "commit": "a9d93b912bf6fdbfa7da0316a3651caecbd51f11",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "7180bd94d1551970fdf25a9ac62c20064afbb6c86d572c307085d63066eb6541"
+    },
     "tiger-style": {
       "source": "baskingspot/skills",
       "commit": "956847050d407d7d0b1b2d8a639a9eecd5a09de7",
