@@ -1,0 +1,20 @@
+{
+	"extends": "./.oracle/pi/tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"declaration": false,
+		"declarationMap": false,
+		"sourceMap": false,
+		"inlineSources": false,
+		"customConditions": ["source"],
+		// One oracle file that the storage tests reach (session/writer.ts) uses MessagePort.onmessage, which the DOM
+		// library declares. The driver itself uses no DOM type.
+		"lib": ["ES2024", "DOM"],
+		"noFallthroughCasesInSwitch": true,
+		"paths": {
+			"@earendil-works/pi-ai": ["./.oracle/pi/packages/ai/src/index.ts"],
+			"@earendil-works/pi-ai/*": ["./.oracle/pi/packages/ai/src/*.ts", "./.oracle/pi/packages/ai/src/providers/*.ts"]
+		}
+	},
+	"include": ["src/**/*.ts", "vitest.config.ts"]
+}

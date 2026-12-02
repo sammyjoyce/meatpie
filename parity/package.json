@@ -1,0 +1,16 @@
+{
+	"name": "meatpie-parity",
+	"private": true,
+	"description": "Compares meatpie's Zig storage with the pinned pi-durable storage",
+	"type": "module",
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"scripts": {
+		"oracle:install": "node src/install-oracle.ts",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"lint": "biome check .",
+		"parity": "vitest --run",
+		"self-check": "PARITY_SUBJECT=oracle PARITY_BACKENDS=memory,jsonl,sqlite vitest --run"
+	}
+}

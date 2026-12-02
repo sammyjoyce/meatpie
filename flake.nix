@@ -30,6 +30,8 @@
             # Project-specific tools.
             packages = with pkgs; [
               config.packages."ziglint-0-17"
+              # Runs the parity driver in parity/.
+              nodejs_24
             ];
           };
         };

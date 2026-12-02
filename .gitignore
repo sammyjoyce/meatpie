@@ -3,3 +3,7 @@
 .zig-cache/
 zig-out/
 zig-pkg/
+
+# Parity driver: the pinned pi checkout and its packages.
+parity/.oracle/
+parity/node_modules
