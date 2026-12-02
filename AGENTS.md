@@ -19,22 +19,29 @@ This project follows Tiger Style. `tiger-style` sets the style of all Zig in thi
 - `init` writes through an out-pointer, `fn init(target: *T) !void`. Do not write an `init` that returns the value, such as `var server: Server = try .init(...)`.
 - 70 lines per function is a hard limit.
 - Branching is explicit and split into nested `if`/`else`. `zig-017`'s rule to write control flow as an expression (`return switch (...)`, `return if (...)`) does not apply.
-- A struct lists its fields first, then its types, then its methods. `const T = @This();` is the last line of the types. Do not put it above the fields, where `zig-017` puts it.
+- A struct lists its fields first, then its types, then its methods. In a file-as-struct, such as `Server.zig`, `const Server = @This();` is the last line of the types. Do not put it above the fields, where `zig-017` puts it. A named struct has no `@This()` line; see the exceptions below.
 
 `tiger-style` also wins any difference that this list does not name. In a review, report a difference from `tiger-style` as a finding.
 
 The skill's three reference files hold the full rules. Read the one that matches the work, and read all three for a full review. Where a reference and `SKILL.md` disagree, `SKILL.md` wins: rank return types `void` > `enum` > `u64`, and treat assertion count as a signal, not a quota.
 
-This project keeps two exceptions to Tiger Style:
+This project keeps three exceptions to Tiger Style. Do not report them as findings in a review:
 
 - Dependencies. `references/developer-experience.md` allows no dependency beyond the Zig toolchain. This project adds a library when a task needs one, and [baskingspot libraries](#baskingspot-libraries) says when.
 - Tracy zones. `SKILL.md` (Performance) and `references/performance.md` ask for a Tracy zone in every extracted function. Skip those rules until the project depends on `tracy`.
+- `@This()` in a named struct. `SKILL.md` and `references/developer-experience.md` end the types of every struct with `const T = @This();`. `ziglint` rejects that in a named struct (`Z019: @This() used in named struct`), so a named struct such as `const Window = struct { ... };` uses `Window` directly and has no `@This()` line. Only a file-as-struct, which has no other name, keeps `@This()`.
 
 `.agents/skills/LICENSE` is the MIT license of baskingspot/skills at the pinned commit, and it covers both skills. Where `tiger-style` says "this repo", it means baskingspot/skills. `tiger-style` adapts TigerBeetle's `TIGER_STYLE.md` and quotes some of its sentences. TigerBeetle is under the Apache License 2.0, so `.agents/skills/LICENSE-tigerbeetle` carries that license, copied from tigerbeetle/tigerbeetle at commit 0aeb306.
 
 `zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.6.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
 
 `zig-017`'s "Before you call it done" list says that `grep -n 'a \*\* b'` returns nothing. That pattern matches only the literal text `a ** b`, so it misses real sites such as `[1]u8{0} ** 4096`. Run `grep -rn '\*\*' --include='*.zig' --exclude-dir=zig-pkg --exclude-dir=.zig-cache --exclude-dir=zig-out .` instead. It uses the pattern from `references/zig-0.17-changes.md` and skips fetched packages and build output, which are not this project's code and which you do not edit. Ignore matches in comments, in strings, and in pointer-to-pointer types such as `**u8`.
+
+## Finish a Zig change
+
+1. Write the smallest runnable change in the checkout and cover it with a test before optional exploration or polish. If blocked, leave useful changes in place and report what remains.
+2. Review the edited code in context. Check for compound `if` conditions, `else if`, `return if`, and `return switch`. Check struct order and make sure `main` is the first function where present.
+3. Before committing or reporting success, run `zig fmt --check` and `ziglint` on the project's Zig source and build files. Run the array multiplication check above. Run `zig build` and `zig build test --summary all`. Check each result and confirm that the intended tests ran. If none ran, check the test-root wiring. Fix failures and rerun the checks after the last edit.
 
 ## baskingspot libraries
 
