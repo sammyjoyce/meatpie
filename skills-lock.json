@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "tiger-style": {
+      "source": "baskingspot/skills",
+      "commit": "956847050d407d7d0b1b2d8a639a9eecd5a09de7",
+      "sourceType": "github",
+      "skillPath": "skills/tiger-style/SKILL.md",
+      "computedHash": "7bdcb49e5166526687257d06e0b00b11951efa30cb6d263362668f61b5838cf1"
+    },
+    "zig-017": {
+      "source": "baskingspot/skills",
+      "commit": "956847050d407d7d0b1b2d8a639a9eecd5a09de7",
+      "sourceType": "github",
+      "skillPath": "skills/zig-017/SKILL.md",
+      "computedHash": "baa44cde1bf4e4a9dc1fae2ee9d64d874dd5b0f2b786cd2ed3b1a1a08534feee"
+    }
+  }
+}
