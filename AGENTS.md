@@ -33,7 +33,7 @@ This project keeps three exceptions to Tiger Style. Do not report them as findin
 
 `.agents/skills/LICENSE` is the MIT license of baskingspot/skills at the pinned commit, and it covers both skills. Where `tiger-style` says "this repo", it means baskingspot/skills. `tiger-style` adapts TigerBeetle's `TIGER_STYLE.md` and quotes some of its sentences. TigerBeetle is under the Apache License 2.0, so `.agents/skills/LICENSE-tigerbeetle` carries that license, copied from tigerbeetle/tigerbeetle at commit 0aeb306.
 
-`zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.6.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
+`zig-017` says that stdx and testingx do not build on Zig 0.17. That part is out of date. Both stdx v0.7.0 and testingx v0.6.0 build on Zig 0.17.1. Where the skill tells you to write the std version or to keep the built-in test runner for that reason, use the table below instead.
 
 `zig-017`'s "Before you call it done" list says that `grep -n 'a \*\* b'` returns nothing. That pattern matches only the literal text `a ** b`, so it misses real sites such as `[1]u8{0} ** 4096`. Run `grep -rn '\*\*' --include='*.zig' --exclude-dir=zig-pkg --exclude-dir=.zig-cache --exclude-dir=zig-out .` instead. It uses the pattern from `references/zig-0.17-changes.md` and skips fetched packages and build output, which are not this project's code and which you do not edit. Ignore matches in comments, in strings, and in pointer-to-pointer types such as `**u8`.
 
@@ -49,7 +49,7 @@ baskingspot publishes the Zig libraries below. This project depends on none of t
 
 | Library        | Add it when the task needs                                                                                                                                                                                 | On Zig 0.17.1                                                                      |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `stdx`         | Fixed-capacity containers, strict integer parsing, IPv4 and CIDR types, Bloom filters, a B-tree, an LRU cache, UUIDs, dotenv, JSON with comments, or timers. The guide's Modules table lists every export. | v0.6.0 builds                                                                      |
+| `stdx`         | Fixed-capacity containers, strict integer parsing, IPv4 and CIDR types, Bloom filters, a B-tree, an LRU cache, UUIDs, dotenv, JSON with comments, or timers. The guide's Modules table lists every export. | v0.7.0 builds                                                                      |
 | `testingx`     | A plain-text test runner, Go-style benchmarks that `benchstat` can compare, or fixtures decoded at compile time.                                                                                           | v0.6.0 builds                                                                      |
 | `cli`          | Command-line flag parsing with `-xvf`, `--out=file`, `--`, and subcommands.                                                                                                                                | v0.4.0 builds                                                                      |
 | `fastmem`      | Faster `memcpy`, `memmove`, and `memset` than compiler-rt.                                                                                                                                                 | v0.3.0 builds                                                                      |
@@ -72,7 +72,7 @@ baskingspot publishes the Zig libraries below. This project depends on none of t
 | `utf`          | SIMD Unicode validation and transcoding, or SIMD base64.                                                                                                                                                   | v0.2.4 builds                                                                      |
 | `aho-corasick` | Multi-pattern string search.                                                                                                                                                                               | v0.1.0 builds                                                                      |
 
-"Builds" means that on 2026-12-01 the release fetched, its build script configured, and a test that imports the module compiled and passed.
+"Builds" means that on 2026-12-01 the release fetched, its build script configured, and a test that imports the module compiled and passed. The `stdx` row was checked again on 2026-12-02, with v0.7.0.
 
 ### Add a library
 

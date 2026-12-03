@@ -128,19 +128,14 @@ Also open: which build mode ships, what the `meatpie` executable does, and the p
 The probe sends each commit as the driver sends it. `commit` answers a refusal itself and keeps the batches before it,
 which is pi's answer. The tests in `src/storage.zig` cover a commit of several batches.
 
+The probe reads requests with `json.zig`. `std.json` and `json5` both answer `SyntaxError` for an escaped lone
+surrogate such as `"\ud83d"`, and one script sends one (PROTOCOL.md, "Framing"). Measured on 2026-12-02 with Zig
+0.17.1.
+
 What the 37 scripts need from a fixed-capacity storage, measured on the oracle: a record of 17,922 bytes, 7 writes in
 a batch, 3 batches in a commit, a page of 16 records, JSON nested 44 deep, a path of 4 segments, 51 stored records and
 41,274 stored bytes in one script, 50 revisions of one document, a document value of 17,835 bytes, and the ID
 2^53 - 1. No script leaves more than 474 dead bytes, so no check sees reclamation.
-
-Facts about the baskingspot libraries, read from their source:
-
-- `utf` v0.2.4: `utf.length.utf16FromUtf8` counts the UTF-16 units of UTF-8 text on any input. `utf.validate.utf8`
-  rejects an encoded surrogate. No function gives the byte position of the Nth UTF-16 unit.
-- `uring` v0.4.0: Linux only. `Loop(Tag)` is generic over a 64-bit tag at compile time. It wraps `openat`, `read`,
-  `write`, `writev`, `fsync`, `renameat`, `unlinkat`, `mkdirat`, `statx`, `close` and `cancel`. It has no wrapper for
-  `ftruncate`, and io_uring has no operation that lists a directory. pi's JSONL backend needs both only when it opens a
-  directory.
 
 ## Contract to preserve
 
@@ -198,6 +193,67 @@ unused import, so each import arrives with the field that uses it.
   `LinuxIo`, `SimIo`, `JsonlStorage` and `MemoryStorage`, and it names every library file so that the test step
   reaches their tests. A new library file needs a line there. `LinuxIo.zig` is named on Linux only.
 - `main.zig`: the `meatpie` executable. It uses the library through the module only.
+
+## Library assessment
+
+Assessed by the agent on 2026-12-02, at the operator's request. It adds no library. The operator decides each one.
+
+The agent fetched stdx v0.7.0, testingx v0.6.0 and json5 v0.2.0 into a scratch project outside the repository, and
+ran tests of the parts named below on Zig 0.17.1. Each of the three builds. For every other library, the agent
+searched the oracle's packages for the work that the library does. A claim about an API comes from the library's
+source or from a test.
+
+For storage, `uring` stays the only dependency. No other library is needed now.
+
+| Library | Finding | Verdict |
+| --- | --- | --- |
+| `uring` v0.4.0 | LinuxIo's data plane. Facts below. | Added ("Agent decisions"). |
+| `stdx` containers | Each fixed-capacity type takes its capacity at compile time. Every capacity of this port comes from `Options` at run time. std's containers, sized once in `init` and filled with the `AssumeCapacity` calls, keep the rule that only `init` allocates. | No. |
+| `stdx.btree` | Combined integer keys and a scan from a key work. It iterates forward only, and every scan of this port also runs in descending order. It creates and frees nodes as it grows (`src/btree/map.zig`, lines 768 and 775), so only an allocator over pools that `init` reserves would keep the allocation rule. pi keeps sorted arrays of IDs and finds places by binary search (`memory.ts`, `insertSorted`). | Not now. Port pi's sorted arrays, and measure before a tree. |
+| `stdx.fmt.atoiWith` | On `u53` with `.leading_zeros = .reject` and `.plus_sign = .reject`, it gives the grammar of the ID in a sidecar name (`jsonl.classifyName`). Its `error.Overflow` is `sidecar_id_unsafe`. Tested. | Optional. It saves a short loop at two call sites. |
+| `stdx.utf8` | `validUpTo` rejects the bytes of an encoded surrogate. Tested. | Optional. `std.unicode` makes the same check. |
+| `utf` v0.2.4 | Facts below. A `t` operation counts the UTF-16 units of escaped JSON text, where `\n` and `\ud83d` are one unit each (Replay.zig). `utf` counts the units of raw UTF-8. | No. Replay.zig counts its own units. |
+| testingx's runner | A panic stops its whole run ("Panics" in its guide). The built-in runner reports each crash and goes on, which the stub tests need. | Not while tests stop at stubs. |
+| testingx's fixtures | A txtar archive becomes data at compile time. A plain section always ends with a line feed and a torn file does not, so a torn file goes in base64. SimIo would need a way to load a directory from bytes. | Later, for cross-open fixtures, beside the built-in runner. |
+| testingx's benchmarks, `tracy`, `fastmem` | The feature audit lists storage benchmarks as missing. Performance work has not started. | Performance phase. |
+| `json5` v0.2.0 | The table below. It also builds a `std.json.Value` tree, writes text back in another form (`"\u00e9"` comes back as `"é"`), and allows 256 levels of nesting. No oracle source mentions JSON5. | No. |
+| `cli` | The probe takes its settings in an `open` request. The executable has no job. | No. |
+
+json5 against pi's rules, tested on 2026-12-02:
+
+| Input | json5 | pi's `JSON.parse` |
+| --- | --- | --- |
+| A raw U+2028 in a string, as JSON.stringify writes it | Refuses | Reads |
+| An escaped lone surrogate, which the wire protocol keeps | Refuses | Reads |
+| An unquoted key | Reads | Refuses |
+| A comment | Reads | Refuses |
+| A trailing comma | Reads | Refuses |
+| `NaN` | Reads | Refuses |
+
+Above storage, `durable` depends on `pi-ai`, `chord`, `pi-codemode`, `pi-images`, `pi-schema`, `pi-telemetry`, `photon`
+and `diff`. The other libraries matter only if the port grows past storage:
+
+| Library | Where pi does that work | Verdict |
+| --- | --- | --- |
+| `http`, `tls` | pi-ai calls model providers. 59 source files in the oracle's packages call `fetch(`, and chord uses `EventSource` in 7. | The first need above storage. `tls` needs openssl in `flake.nix`. |
+| `websocket` | pi-ai in 6 files, the harness's handshake timeout, and chord's sync in 28 files. | With `http`. |
+| `compress` | zstd request bodies for the Codex provider in pi-ai, and gzip in `chord/src/sync/batch.ts`. | With `http`. |
+| `sigv4` | pi-ai's Bedrock provider. | Only if that provider is ported. |
+| `metrics` | pi-telemetry has counters, up-down counters and histograms. Whether its export matches Prometheus text is not checked. | Open. |
+| `image` | `durable` depends on pi-images and photon. | Blocked. v0.1.0 supports Zig 0.16 only. |
+| `toml` | coding-agent and env only. coding-agent also reads YAML, and baskingspot has no YAML library. | Not this port. |
+| `protobuf`, `grpc` | One theme file in coding-agent, and a retry helper that names gRPC. | No. |
+| `pg`, `bencode`, `aho-corasick` | Nowhere in the oracle. | No. |
+| `html` | Not searched. | It does not build on Zig 0.17. |
+
+Facts about the baskingspot libraries, read from their source:
+
+- `utf` v0.2.4: `utf.length.utf16FromUtf8` counts the UTF-16 units of UTF-8 text on any input. `utf.validate.utf8`
+  rejects an encoded surrogate. No function gives the byte position of the Nth UTF-16 unit.
+- `uring` v0.4.0: Linux only. `Loop(Tag)` is generic over a 64-bit tag at compile time. It wraps `openat`, `read`,
+  `write`, `writev`, `fsync`, `renameat`, `unlinkat`, `mkdirat`, `statx`, `close` and `cancel`. It has no wrapper for
+  `ftruncate`, and io_uring has no operation that lists a directory. pi's JSONL backend needs both only when it opens a
+  directory.
 
 ## First slice scaffold
 
