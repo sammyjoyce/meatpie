@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate hand-coded scaffold files against Agent Skill guardrails.
+"""Validate hand-written-mode scaffold files against Agent Skill guardrails.
 
 Usage:
   python3 scripts/check_scaffold.py --mode impl path/to/file.ts [...]
@@ -371,7 +371,7 @@ def check_test(path: Path) -> tuple[list[str], list[str]]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate hand-coded scaffold files and claim-based test stubs."
+        description="Validate hand-written-mode scaffold files and claim-based test stubs."
     )
     parser.add_argument(
         "--mode",

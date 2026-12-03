@@ -1,26 +1,26 @@
 {
-  "version": 2,
   "skills": {
-    "hand-coded": {
-      "source": "sammyjoyce/hand-coded",
-      "commit": "a9d93b912bf6fdbfa7da0316a3651caecbd51f11",
-      "sourceType": "github",
+    "hand-written-mode": {
+      "commit": "9d06974464b1bdb0651829666730ec133dd149c7",
+      "computedHash": "bc8245365296a41de0e0f01e1d9b8abd9da3e8157a1472523d53071afe4d1ca4",
       "skillPath": "SKILL.md",
-      "computedHash": "7180bd94d1551970fdf25a9ac62c20064afbb6c86d572c307085d63066eb6541"
+      "source": "sammyjoyce/hand-coded",
+      "sourceType": "github"
     },
     "tiger-style": {
-      "source": "baskingspot/skills",
       "commit": "956847050d407d7d0b1b2d8a639a9eecd5a09de7",
-      "sourceType": "github",
+      "computedHash": "7bdcb49e5166526687257d06e0b00b11951efa30cb6d263362668f61b5838cf1",
       "skillPath": "skills/tiger-style/SKILL.md",
-      "computedHash": "7bdcb49e5166526687257d06e0b00b11951efa30cb6d263362668f61b5838cf1"
+      "source": "baskingspot/skills",
+      "sourceType": "github"
     },
     "zig-017": {
-      "source": "baskingspot/skills",
       "commit": "956847050d407d7d0b1b2d8a639a9eecd5a09de7",
-      "sourceType": "github",
+      "computedHash": "baa44cde1bf4e4a9dc1fae2ee9d64d874dd5b0f2b786cd2ed3b1a1a08534feee",
       "skillPath": "skills/zig-017/SKILL.md",
-      "computedHash": "baa44cde1bf4e4a9dc1fae2ee9d64d874dd5b0f2b786cd2ed3b1a1a08534feee"
+      "source": "baskingspot/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
