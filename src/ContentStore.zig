@@ -17,8 +17,9 @@
 //!   ASSUMPTION: handles stay valid when bytes move, so the tables that hold handles never learn that
 //!   bytes moved. The other choice is offsets that every table updates after a move. The design says
 //!   only that every stored offset changes.
-//! - A put inside a reservation cannot fail, so a commit that reserved room for all its batches
-//!   cannot fail halfway.
+//! - A put inside a reservation cannot fail, so a batch that reserved room cannot fail halfway.
+//! - A reserve counts the bytes of the handles that the caller is about to replace as free, so a full
+//!   store takes a replacement of equal size.
 //!
 //! Non-goals: deciding what a read can reach, counting records, and files.
 
@@ -37,11 +38,9 @@ pub const Options = struct {
     bytes_max: u32,
     /// Handles that are live at once.
     /// ASSUMPTION: Storage passes `record_count_max + revision_count_max`, because each live record
-    /// and each live revision holds one handle. The sum holds during a commit because Storage releases
-    /// the handles of a replaced task or submission, and of a current-only document's base and the
-    /// deltas after it, before it puts the replacement.
-    /// That release is safe because it comes after a `reserve` that succeeded, and nothing after a
-    /// successful reserve can fail.
+    /// and each live revision holds one handle. The sum holds during a commit because Storage names the
+    /// handles of a replaced task or submission, and of a current-only document's base and the deltas
+    /// after it, in the `reserve` before it puts the replacement, and that reserve ends them.
     handle_count_max: u32,
 };
 
@@ -72,20 +71,25 @@ pub fn deinit(store: *ContentStore, gpa: Allocator) void {
     @panic("TODO: implement ContentStore.deinit");
 }
 
-/// Makes room for `bytes_count` more bytes before any of them is put.
-pub fn reserve(store: *ContentStore, bytes_count: u32) error{StorageFull}!void {
-    // SUBGOAL: Make room for `bytes_count` bytes beside the live bytes.
-    // INVARIANT: Released bytes are reclaimed before the store reports full.
+/// Makes room for `bytes_count` more bytes before any of them is put, and ends the handles of
+/// `releasing` when the room is there.
+pub fn reserve(store: *ContentStore, bytes_count: u32, releasing: []const Handle) error{StorageFull}!void {
+    // SUBGOAL: Make room for `bytes_count` bytes beside the live bytes that stay live.
+    // PRECONDITION: Every handle in `releasing` is live, and none is named twice.
+    // INVARIANT: Released bytes, and the bytes of `releasing`, are reclaimed before the store reports
+    // full.
     // POSTCONDITION: A reservation replaces what is left of an earlier one.
-    // FAILURE: error.StorageFull when live bytes and `bytes_count` together pass `bytes_max`. No
-    // handle changes what it reads.
+    // FAILURE: error.StorageFull when the live bytes outside `releasing` and `bytes_count` together
+    // pass `bytes_max`. No handle changes what it reads, and every handle in `releasing` stays live.
     // ASSUMPTION: a failed reserve leaves no reservation, so a put after it is a caller's mistake.
 
-    // SUBGOAL: Keep what every handle reads when bytes move.
-    // POSTCONDITION: Every handle reads the bytes that it read before. Every slice from `get` is
+    // SUBGOAL: End the handles of `releasing`, and keep what every other handle reads when bytes move.
+    // POSTCONDITION: After a success, every handle in `releasing` is invalid, as after `release`.
+    // POSTCONDITION: Every other handle reads the bytes that it read before. Every slice from `get` is
     // invalid, also after a failure.
     _ = store;
     _ = bytes_count;
+    _ = releasing;
     @panic("TODO: implement ContentStore.reserve");
 }
 
@@ -168,7 +172,7 @@ test "more bytes than bytes_max pass through the store" {
     var value: [24]u8 = undefined;
     var handle_newest: ?Handle = null;
     for (0..16) |round| {
-        store.reserve(value.len) catch |failure| {
+        store.reserve(value.len, &.{}) catch |failure| {
             progress.stopped_by = failure;
             break;
         };
@@ -198,13 +202,13 @@ test "a reserve that reclaims keeps every handle" {
     fixtures.pattern(&value_a, 'a');
     fixtures.pattern(&value_b, 'b');
     fixtures.pattern(&value_c, 'c');
-    try store.reserve(48);
+    try store.reserve(48, &.{});
     const handle_a = store.put(&value_a);
     const handle_b = store.put(&value_b);
     const handle_c = store.put(&value_c);
     store.release(handle_b);
     // 32 bytes fit beside A and C only when the bytes of B are reclaimed.
-    const reserved = store.reserve(32);
+    const reserved = store.reserve(32, &.{});
     const read_a = store.get(handle_a);
     const read_c = store.get(handle_c);
 
@@ -221,13 +225,52 @@ test "a reserve fits the free bytes exactly" {
 
     var value: [40]u8 = undefined;
     fixtures.pattern(&value, 0);
-    try store.reserve(value.len);
+    try store.reserve(value.len, &.{});
     const handle = store.put(&value);
-    const exact = store.reserve(24);
-    const past = store.reserve(25);
+    const exact = store.reserve(24, &.{});
+    const past = store.reserve(25, &.{});
     const read = store.get(handle);
 
     // TODO(assert): `exact` succeeds, `past` is error.StorageFull, and `read` equals `value`.
     fixtures.unasserted(.{ exact, past, read });
+    return error.TodoWriteAssertions;
+}
+
+// Claim: at exact capacity, a reserve of equal size that names the old handle in `releasing` succeeds.
+test "a full store takes a replacement of equal size" {
+    var store: ContentStore = undefined;
+    try store.init(testing.allocator, fixtures.options_small);
+    defer store.deinit(testing.allocator);
+
+    var value_old: [fixtures.options_small.bytes_max]u8 = undefined;
+    var value_new: [fixtures.options_small.bytes_max]u8 = undefined;
+    fixtures.pattern(&value_old, 'o');
+    fixtures.pattern(&value_new, 'n');
+    try store.reserve(value_old.len, &.{});
+    const handle_old = store.put(&value_old);
+    const reserved = store.reserve(value_new.len, &.{handle_old});
+    const read_new: ?[]const u8 = if (reserved) |_| store.get(store.put(&value_new)) else |_| null;
+
+    // TODO(assert): `reserved` succeeds, and `read_new` equals `value_new`. Without `releasing`, the
+    // same reserve fails with error.StorageFull.
+    fixtures.unasserted(.{ reserved, read_new });
+    return error.TodoWriteAssertions;
+}
+
+// Claim: a reserve that fails leaves every handle in `releasing` live and reading its bytes.
+test "a failed reserve ends no handle" {
+    var store: ContentStore = undefined;
+    try store.init(testing.allocator, fixtures.options_small);
+    defer store.deinit(testing.allocator);
+
+    var value: [40]u8 = undefined;
+    fixtures.pattern(&value, 0);
+    try store.reserve(value.len, &.{});
+    const handle = store.put(&value);
+    const past = store.reserve(fixtures.options_small.bytes_max + 1, &.{handle});
+    const read = store.get(handle);
+
+    // TODO(assert): `past` is error.StorageFull, and `read` equals `value`.
+    fixtures.unasserted(.{ past, read });
     return error.TodoWriteAssertions;
 }

@@ -35,61 +35,98 @@ Decided by the operator on 2026-12-02, each with the cost the operator accepted:
 | Memory bounds | Fixed capacities from init options, allocated once. | "Storage full" is a failure pi does not have. A pi directory larger than the capacity cannot be opened. |
 | Where state lives | Every backend keeps all state in memory. What varies is a small log under storage. | Memory grows with history up to the capacity. A backend that reads from disk would change every read call. |
 | Dispatch | The varying part is a compile-time parameter. | The storage type and whatever holds it become generic. No run-time choice without a wrapper. |
-| I/O | Non-blocking, with completion callbacks, for the file backend. The baskingspot libraries fill what `std.Io` lacks. | Hand-written state machines, and an event loop at the JSONL slice. |
-| Commit in the first slice | It returns the seqs directly. Completion arrives with JSONL. | The commit signature changes at the JSONL slice. |
+| I/O | Non-blocking, with completion callbacks, for the file backend. The baskingspot libraries fill what `std.Io` lacks. Revised on 2026-12-02 by JSONL choice 3. A commit's file work is non-blocking, and an open with its recovery blocks. | Hand-written state machines, and an event loop at the JSONL slice. An open stalls its thread. |
+| Commit in the first slice | Superseded on 2026-12-02 by the upfront JSONL scaffold. `commit` takes a completion and a callback for every log. The memory log calls back before `commit` returns. | The memory slice already has the signature of the JSONL slice, so no signature changes later. |
 | Failures | Assert on a caller's mistake. Zig errors are for fatal failures only. | See the next row. |
-| Failure answers for the driver | Revised after the scaffold review of 2026-12-02. Storage owns the rules. `Storage.checkBatch` judges one batch against the stored state and answers pi's refusal, in pi's order. The probe asks it before each commit and commits one batch at a time. For the read failures it asks `conversation` and `documentRecord`. It keeps no index. `commit` asserts the same rules. | The probe never sends a commit of several batches, so only the Zig tests reach that path. A copy's source is rebuilt twice, once by the check and once by the commit. |
+| Failure answers for the driver | Revised again on 2026-12-02 by JSONL choice 5. Storage owns the rules. `commit` judges each batch against the state that the batches before it left, and ends with the outcome `refused` and pi's refusal, in pi's order. `checkBatch` is private. The probe sends each commit as the driver sends it. For the read failures it asks `conversation` and `documentRecord`. It keeps no index. | The probe cannot ask about a batch without committing it. A refusal costs the work of the batches before it, as in pi. |
 | Calls after close | No closed state. `deinit` asserts that nothing is in flight. The probe answers `closed`. | One upstream case tests the probe. |
 | Scan cursors | A typed cursor that only storage creates and that carries its order. | Whoever turns a cursor into bytes for a host parses it back and rejects bad input there. |
 | String form | Strings stay JSON text with the escaping that JSON.stringify writes, required at commit. This gives pi's truncation results exactly. | A caller that escapes another way makes a caller's mistake. A count of UTF-16 units walks escapes of 1 to 6 bytes. |
 | Document value | The caller supplies the buffer. | The caller sizes it from a capacity option. A buffer that is too small is a caller's mistake. |
 | Reclamation | Compact when space runs out. | A commit can stall while live bytes move, and every stored offset changes. |
-| Commit granularity | Several batches for each commit now, all or none when storage is full. | pi stores the batches before a refused one. Storage has no refusal, so this differs only for a full storage. |
+| Commit granularity | Revised on 2026-12-02 by JSONL choice 2. Several batches for each commit. A refusal, a full storage or a failed write ends the commit. The batches before a refusal or a full storage stay stored, as in pi. | The earlier all-or-none rule for a full storage is gone. A caller that gets `storage_full` holds a stored prefix. pi's Session fails either way. |
 | ID range | The operator's rule: the most performant choice that is closest to pi. Both candidates run at the same speed, so the rule gives a cap at 2^53 - 1. | A limit that comes from JavaScript. |
 | Build mode | Decided later, before the first release. | Until then nobody knows which asserts protect stored data in a shipped build. |
 | First slice | The operation applier, the full memory storage and the probe together. | The largest slice before the first green check. |
 | Probe | An agent writes it, after the operator's storage signatures exist. | Hand-coded mode is suspended for that one program. The operator is not the first caller of the storage API. |
-| First scaffold | Four contract files after the scaffold review of 2026-12-02: `src/json.zig`, `src/Replay.zig`, `src/ContentStore.zig` and `src/Storage.zig`, each with inline test stubs that state one claim. `ContentStore.zig` holds the bytes and reclaims what Storage releases. | The shape of storage is fixed before the scanner is written. |
-| Build files | The operator ran `zig init`, then asked the agent to put `build.zig`, `src/root.zig` and `src/main.zig` in order. `build.zig` keeps the template's wiring with one change: the library module carries `-Doptimize`. | The operator did not write the build wiring. |
+| First scaffold | Four contract files after the scaffold review of 2026-12-02: `src/json.zig`, `src/Replay.zig`, `src/ContentStore.zig` and `src/Storage.zig`, each with inline test stubs that state one claim. `ContentStore.zig` holds the bytes and reclaims what Storage releases. The JSONL scaffold renamed `Storage.zig` to `storage.zig` and added five files ("JSONL slice decisions" below). | The shape of storage is fixed before the scanner is written. |
+| Build files | The operator ran `zig init`, then asked the agent to put `build.zig`, `src/root.zig` and `src/main.zig` in order. `build.zig` keeps the template's wiring with one change: the library module carries `-Doptimize`. The JSONL scaffold also gives the library the module `uring`. | The operator did not write the build wiring. |
 | The `meatpie` executable | It has no job yet. `src/main.zig` holds a `main` stub that panics. The probe gets its own file and build step. | `zig build` makes a binary that only panics. |
 | Non-goals of the first slice | The SQLite backend. Use from more than one thread. | The layer above sends one call at a time. |
 
 The operator did not make these non-goals: cancellation, systems other than Linux, and the IndexedDB, Chord store and
 Cloudflare backends. They stay possible. JSONL and the log are outside the first slice by the slice decision.
 
-Decided by the agent on 2026-12-02, after the scaffold review. The operator asked the agent to make these calls and can
-reverse any of them:
+### JSONL slice decisions
+
+Decided by the operator on 2026-12-02. He chose to scaffold the whole JSONL slice before any body exists, in
+hand-coded architect mode, with a second pass on the architecture. Two design candidates and a cross-judge led to one
+synthesis. The operator answered "go", which accepts the synthesis and its five default choices:
 
 | Topic | Decision | Accepted cost |
 | --- | --- | --- |
-| Batches after the first | `checkBatch` judges one batch against the stored state. A caller can judge only the first batch of a commit, so the probe commits one batch at a time. | The driver never sends a commit of several batches. Only the Zig tests reach that path. The alternative, a `checkBatch` over every batch, needs a second state model for batches that are not stored yet. |
-| A copy of a source past a bound | `checkBatch` refuses it as `document_copy_rejected`, the same answer as for a source that cannot be rebuilt. `commit` keeps the one error `StorageFull`. | pi has no such bound and stores the copy, so the refusal names a reason that pi does not have. No script reaches it: the largest value in a script is 17,835 bytes. |
-| Size of `Storage.zig` | One file for now: 1,209 lines, 575 of them tests. `checkBatch` stays in it, because rules C1 to C7 read the private indexes of the tables, and those fields do not exist yet. | The file grows with the bodies. Decide the split once the fields exist. Move the checks out if they read storage through a few lookups only. |
-| Text of a copy's base | `Storage.init` allocates a buffer of `document_bytes_max` bytes for it. A replay over stored content ends before the next `ContentStore.reserve`, because a reserve moves the bytes that the replay reads. | One more buffer of `document_bytes_max` bytes. A commit cannot keep a rebuilt source across the reserve that makes room for its copy. |
-| Handles during a replacement | Storage releases the handles of a replaced task or submission, and of a current-only document's base and the deltas after it, before it puts the replacement. The release comes after a reserve that succeeded, so nothing can fail after it. | Without this order, a store at its handle limit fails an assert on a replacement. |
+| Upfront scaffold | Contracts and claim tests for the whole slice, in `src/storage.zig`, `src/jsonl.zig`, `src/jsonl_log.zig`, `src/io.zig`, `src/SimIo.zig` and `src/LinuxIo.zig`, before the memory storage has a body. | The shape is fixed before any body tests it. A contract that a body proves wrong changes several files. |
+| Memory first | `commit` applies its batches to memory, gives the log a copy of their lines, and calls back once the log holds them. Reads answer from memory while a publish runs. pi applies memory before its first `await` too. | A read during a publish can see a batch that a crash then loses. pi's Session never makes such a read, because a job never touches a key that an unpublished commit wrote (spec section 4, group commit). |
+| Log contract | A log has `stage`, which copies one commit's lines and cannot fail, and `publish`, which makes them last and calls back. Storage bounds a commit by `commit_writes_max` and `commit_bytes_max`. | Two more capacities. A commit past them ends at `storage_full`, a failure that pi does not have. |
+| Failed I/O | Any failed write, flush or open during a commit ends it with `io_failed`. Then only `deinit` is legal. pi poisons its storage the same way. | The caller cannot retry. It reopens. |
+| Recovery | An open reads every file, checks them by pi's rules (`jsonl.Plan`) before it applies anything, and applies through `storage.Recovery`. A writable open changes no file until recovery succeeds. | Recovery holds a directory's bytes in memory, bounded by `recovery_file_bytes_max`, `recovery_files_max` and `recovery_plan_bytes_max`. |
+| Choice 1: power mode | `power_loss` keeps pi's order of writes and flushes, plus one flush of `main.jsonl` before the callback. | One more flush for each commit in power mode. In return a callback means the marker is on disk, which pi does not promise. |
+| Choice 2: full storage partway | pi's stored prefix. See "Commit granularity" above. | See "Commit granularity" above. |
+| Choice 3: blocking open | An open and its recovery use blocking calls. A commit does not. io_uring cannot list a directory, and `uring` has no `ftruncate`. | An open stalls its thread. The other choice was a helper thread. |
+| Choice 4: reclamation on disk | Sidecars of finished tasks are removed only at a writable open. pi also removes them after each commit. | Sidecars grow on disk until the next writable open. |
+| Choice 5: `checkBatch` | It leaves the public API. `commit` answers refusals. See "Failure answers for the driver" above. | See "Failure answers for the driver" above. |
+
+### Agent decisions
+
+Decided by the agent on 2026-12-02, after the scaffold review and during the JSONL scaffold. The operator asked the
+agent to make these calls and can reverse any of them:
+
+| Topic | Decision | Accepted cost |
+| --- | --- | --- |
+| A copy of a source past a bound | `commit` ends with `storage_full` at a copy whose source value passes `document_bytes_max`. This replaces the refusal `document_copy_rejected` of the scaffold review. | pi stores that copy. A capacity failure is the cost already accepted for fixed capacities, and a refusal would name a rule that pi does not have. No script reaches it: the largest value in a script is 17,835 bytes. |
+| Size of `storage.zig` | One file for now: 1,646 lines, 731 of them tests. The private checks of a batch stay in it, because rules C1 to C7 read the private indexes of the tables, and those fields do not exist yet. | The file grows with the bodies. Decide the split once the fields exist. Move the checks out if they read storage through a few lookups only. |
+| Text of a copy's base | `init` allocates a buffer of `document_bytes_max` bytes for it. A replay over stored content ends before the next `ContentStore.reserve`, because a reserve moves the bytes that the replay reads. | One more buffer of `document_bytes_max` bytes. A commit cannot keep a rebuilt source across the reserve that makes room for its copy. |
+| Handles during a replacement | `ContentStore.reserve` takes the handles that a replacement releases: those of a replaced task or submission, and of a current-only document's base and the deltas after it. They count as free, they end when the reserve succeeds, and they stay live when it fails. This replaces "release after a reserve that succeeded". | A third parameter on `reserve`. In return a full store takes a replacement of equal size, as pi does. |
+| `Self` in generic types | A type that a function returns names itself `Self`, through `const Self = @This();`. ziglint Z022 requires it, and a struct literal cannot use the name of the constant that holds it. | A second exception to "only a file-as-struct keeps `@This()`" in AGENTS.md. |
+| `jsonl_log.zig` | The synthesis named the file `JsonlLog.zig`. It holds a generic function and an enum, not one struct, so Zig's naming rule gives `jsonl_log.zig`. | The name differs from the synthesis. |
+| Recovery callbacks | `storage.Recovery` is a context pointer and two function pointers. | Type erasure at one seam. A log type that named the storage type would make the two generic types depend on each other. |
+| Nesting limit | `json.validate` takes `depth_max` from its caller, at most `json.depth_option_max` (72). A JSONL line allows `json.depth_max + 3`, for its envelope. | Every caller of `validate` passes a limit. |
+| Depth in pi's files | A value in a pi file nested deeper than `json.depth_max` (64) is `StorageFull`, a capacity, not `Corrupt`. | A pi directory with deeper values does not open. pi has no limit. The scripts need 44. |
+| Hand-edited lines | A line that only a hand edit makes is `Corrupt`. Such a line has whitespace between tokens, a byte-order mark, or `1.0` or a negative number where pi wants a safe integer. A sidecar name whose ID passes 2^53 - 1 is the same. | pi opens such a directory and this port does not. pi's writer never makes one. |
+| `uring` dependency | `zig fetch --save` added `uring` v0.4.0 for LinuxIo's data plane. AGENTS.md allows a baskingspot library when `std` lacks what it does, and `std.Io` has no io_uring loop with completions that the caller owns. | Linux only. `LinuxIo.zig` imports it once its fields need it, because ziglint rejects an unused import (Z013). |
+| SimIo | A simulated file system for tests. Each file and name has what a process sees and what lasts. A seed orders completions. It models a process crash and a power loss with lost or torn appends. It has no tree of directories. | The creation of a directory below the root is not modeled. |
+| Repair under `power_loss` | A writable open flushes every kept sidecar, `main.jsonl` and the directory before it cuts or removes anything. | Stronger than pi, and an open does more flushes. |
+| A broken ring | `LinuxIo.tick` answers `IoFailed` when the ring itself breaks, and the process ends. | No way to recover a broken ring without a restart. |
+| Memory log callback | `MemoryLog.publish` calls back before it returns, so a commit on memory reports before `commit` returns. | A caller must accept its callback during `commit`. |
+
+### Open choices and measured facts
 
 **Open.** The scaffold of 2026-12-02 had to choose where the design is silent. Each choice is marked `ASSUMPTION`
-in the source (21 marks after the review and decisions of 2026-12-02). The ones that change behavior:
+in the source (26 marks after the JSONL scaffold of 2026-12-02). The ones that change behavior:
 
 - **Whitespace.** `json.validate` rejects whitespace between tokens. pi's files hold one JSON object on each line, so
   a line feed in bytes that storage writes unchanged would break a line.
 - **Errors beyond `StorageFull`.** `IdSpaceExhausted`, `DocumentCorrupt` and `DocumentTooLarge` are Zig errors. The
   last two exist because a commit does not replay a delta, so a bad or oversized result shows only at a read.
-- **Commit result.** One seq, the seq of batch 0. Batch `i` has that seq plus `i`.
 - **A failed commit ends borrows**, because reclamation can move bytes before the commit finds that it does not fit.
 - **A repeated key** in an object is accepted, and the last one counts, as in JSON.parse.
-- **Types.** One ID type for each table, five capacities in `Options`, and a nesting limit of 64.
+- **Types.** One ID type for each table, seven capacities in `Options`, and a nesting limit of 64 with 8 more levels
+  for a caller's envelope.
 - **Replay scratch.** `Storage.init` allocates the scratch memory of one rebuild, sized by
   `Options.replay_scratch_bytes_max`. A value whose working form does not fit fails its read with `DocumentTooLarge`.
 - **Content handles.** A `ContentStore` handle reads the same bytes after a move, so the tables never learn that bytes
   moved. The store holds `record_count_max + revision_count_max` handles.
 - **A failed reserve** leaves no reservation in `ContentStore`.
+- **Hand-edited JSONL lines** are `Corrupt` ("Agent decisions" above).
+- **One I/O error.** `Io` reports `IoFailed` for every failure, so a full disk and a broken one look the same.
+- **A close error** does not undo a write that completed, and a write that must last is flushed before its close.
+- **A broken ring** ends the process.
+- **A record without an index field** is accepted at recovery, because pi may accept one. pi's writer never writes one.
 
 Also open: which build mode ships, what the `meatpie` executable does, and the pain that the port removes.
 
-The probe does not reach the multi-batch commit path. It asks `checkBatch` and commits one batch at a time, which gives
-pi's answer, because pi stores the batches before the first refused one. The tests in `src/Storage.zig` cover a commit of
-several batches.
+The probe sends each commit as the driver sends it. `commit` answers a refusal itself and keeps the batches before it,
+which is pi's answer. The tests in `src/storage.zig` cover a commit of several batches.
 
 What the 37 scripts need from a fixed-capacity storage, measured on the oracle: a record of 17,922 bytes, 7 writes in
 a batch, 3 batches in a commit, a page of 16 records, JSON nested 44 deep, a path of 4 segments, 51 stored records and
@@ -132,24 +169,35 @@ None decided. **Proposed** candidates, each for the operator to accept or reject
 
 ## Module graph
 
-**Proposed** for the first slice, as scaffolded. Dependencies point one way:
+**Proposed** for the memory and JSONL slices, as scaffolded. Dependencies point one way:
 
 ```text
-std  <-  src/json.zig  <-  src/Replay.zig  <-  src/Storage.zig  <-  src/root.zig  <-  src/main.zig, the probe
-std  <-  src/ContentStore.zig  <-  src/Storage.zig
+std  <-  json.zig  <-  Replay.zig  <-  storage.zig  <-  jsonl.zig  <-  jsonl_log.zig  <-  root.zig  <-  main.zig, the probe
+std  <-  ContentStore.zig  <-  storage.zig
+std  <-  io.zig  <-  SimIo.zig, LinuxIo.zig, jsonl_log.zig
+uring  <-  LinuxIo.zig
 ```
+
+Every file is under `src/`. `storage.zig` and `LinuxIo.zig` do not import their dependencies yet. ziglint rejects an
+unused import, so each import arrives with the field that uses it.
 
 - `json.zig`: the canonical form of JSON text, and readers that copy nothing.
 - `Replay.zig`: pi's seven document operations on that text, as one rebuild of one document value. It is a file of
   its own because the type holds state. Its error set is `Replay.Error`.
 - `ContentStore.zig`: the bytes of record text and document content in fixed capacity, with reclamation. A handle
   reads the same bytes after the bytes move. Storage decides what no read can reach and releases it.
-- `Storage.zig`: the memory storage with fixed capacity, and `checkBatch`, which answers pi's refusal for a batch.
-- `root.zig`: the root of the library module `meatpie`. It exports `json` and `Storage`, and it names every library
-  file so that the test step reaches their tests. A new library file needs a line there.
+- `storage.zig`: the storage with fixed capacity, generic over its log, and `MemoryLog`. `commit` judges each batch
+  and answers pi's refusal.
+- `jsonl.zig`: pi's JSONL format as pure functions over bytes. It names files, writes and reads lines, and plans what
+  an open recovers and repairs.
+- `jsonl_log.zig`: `JsonlLogType(Io)`, the log that keeps pi's JSONL directory.
+- `io.zig`: the `Io` contract that a JSONL log asks for, and its shared types.
+- `SimIo.zig`: the `Io` contract on a simulated file system, with crash and power loss, for tests.
+- `LinuxIo.zig`: the `Io` contract on Linux, with io_uring for the data plane.
+- `root.zig`: the root of the library module `meatpie`. It exports `json`, `storage`, `io`, `JsonlLogType`, `Access`,
+  `LinuxIo`, `SimIo`, `JsonlStorage` and `MemoryStorage`, and it names every library file so that the test step
+  reaches their tests. A new library file needs a line there. `LinuxIo.zig` is named on Linux only.
 - `main.zig`: the `meatpie` executable. It uses the library through the module only.
-
-The log under storage (a compile-time parameter) and a commit that completes later arrive with the JSONL slice.
 
 ## First slice scaffold
 
@@ -166,6 +214,14 @@ moved the applier from `src/delta.zig` to `src/Replay.zig`.
 | 2026-12-02 | `zig build test -Doptimize=ReleaseSafe` and `ReleaseFast`, with `--verbose` | The mode reaches the library's test binary. With the `zig init` template it did not: those tests ran in Debug. |
 | 2026-12-02 | Every check above, after the review, on a copy without the operator's unfinished `std.debug.assert(` in `json.Elements.next` | `zig fmt` clean. `ziglint` gives Z030 on the two `deinit` stubs only. Both builds pass. 49 tests, 1 passed and 48 stopped at a stub. `refAllDecls` on every type passes. `check_scaffold.py --mode impl` passes on the contract part of the four library files. |
 | 2026-12-02 | `zig build` on the tree itself | Failed at `src/json.zig:101`, the operator's unfinished line, and nowhere else. At the operator's request the line became a `TODO(you)` comment. Every check above then passed on the tree itself. |
+
+| 2026-12-02 | JSONL scaffold: `zig fmt --check build.zig src/` | Clean. |
+| 2026-12-02 | JSONL scaffold: `ziglint build.zig src/` | Four findings, each Z030 on a `deinit` stub outside a generic type: `ContentStore`, `MemoryLog`, `SimIo` and `LinuxIo`. They go away when the bodies exist. |
+| 2026-12-02 | JSONL scaffold: the `**` grep from AGENTS.md | No match in the project's source. Every match is under the untracked `evals/`. |
+| 2026-12-02 | JSONL scaffold: `zig build` and `zig build --cache-poison=disallowed` | Both pass, with `uring` fetched. |
+| 2026-12-02 | JSONL scaffold: `zig build test --summary all` | Red, as intended: 86 tests, 1 passed and 85 stopped at a stub (13 in `json.zig`, 15 in `Replay.zig`, 5 in `ContentStore.zig`, 22 in `storage.zig`, 14 in `jsonl.zig`, 9 in `jsonl_log.zig`, 5 in `SimIo.zig`, 2 in `LinuxIo.zig`). The test that passes is the `test` block of `root.zig`. |
+| 2026-12-02 | JSONL scaffold: `check_scaffold.py --mode impl` on the contract part of seven library files and on `build.zig` | Passed with no warning. |
+| 2026-12-02 | JSONL scaffold: the claim script | Each of the 85 tests has a `// Claim:` line, calls `fixtures.unasserted`, and returns `error.TodoWriteAssertions`. |
 
 The scaffold validator rejects `try` lines, so it ran on the part of each library file above its tests. It does not
 read Zig tests, so the claim of each test was checked by a script. `src/root.zig` has no function body, so the
@@ -232,7 +288,8 @@ The battery cannot see these:
 - **Close.** A probe can answer `closed` by itself, so the Zig storage's own behavior after `deinit` is not tested.
 - **Cancellation.** No request carries the oracle's `Context`. The optional `publishing` hook is not called.
 - **A crash inside a commit.** The driver stops a subject only after it acknowledged a commit. Nothing tears a write,
-  and nothing tests loss of power, the `fsync` order, the read-only open or reclamation under a crash.
+  and nothing tests loss of power, the `fsync` order, the read-only open or reclamation under a crash. The Zig tests
+  in `jsonl_log.zig` and `SimIo.zig` cover these against the simulated file system only.
 - **Overlapping commits.** Requests arrive one at a time, so a second commit never starts before the first one ends.
 - **SQLite files.** Their content is not compared.
 - **Bounds and speed.** Scripts are small.
@@ -257,8 +314,8 @@ operator implements them from the scaffold.
 | Documents: incarnations, addresses, lifetimes, history modes, copies | `storage/memory.ts` | in-flight |
 | Scan cursors and scan order | `storage/scan.ts` | in-flight |
 | Memory backend | `storage/memory.ts` | in-flight |
-| JSONL backend: file layout, commit protocol, recovery, reclamation | `storage/jsonl/storage.ts` | missing |
-| JSONL options: `fsync`, read-only open | `storage/jsonl/storage.ts` | missing |
+| JSONL backend: file layout, commit protocol, recovery, reclamation | `storage/jsonl/storage.ts` | in-flight |
+| JSONL options: `fsync`, read-only open | `storage/jsonl/storage.ts` | in-flight |
 | SQLite backend: schema, migrations, table prefix | `storage/sqlite/` | missing |
 | IndexedDB backend | `storage/indexeddb.ts` | missing |
 | Chord store backend | `storage/store/` | missing |

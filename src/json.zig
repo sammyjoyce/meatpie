@@ -20,7 +20,9 @@
 //!   ASSUMPTION: the design requires JSON.stringify's escaping and does not mention whitespace.
 //!   pi's file layout is one JSON object on each line, so a line feed between tokens, in bytes that
 //!   storage later writes unchanged, would break a line.
-//! - Containers nest at most `depth_max` deep.
+//! - Containers nest at most as deep as the caller allows (`ValidateOptions.depth_max`). A value that
+//!   storage keeps is checked with `depth_max`. A JSONL line is checked with more, so that its
+//!   envelope does not count against the value inside it (jsonl.zig).
 //! - A number follows the RFC 8259 grammar and is kept as written.
 //!   ASSUMPTION: number text need not be what JSON.stringify writes, so `1.0` and `1` both pass.
 //!   Number text is outside the parity contract (parity/SCOPE.md).
@@ -40,9 +42,14 @@
 const std = @import("std");
 const testing = std.testing;
 
-/// The deepest nesting of arrays and objects that `validate` accepts.
+/// The deepest nesting of arrays and objects in a value that storage keeps.
 /// ASSUMPTION: 64. pi has no limit. The parity scripts need 44.
 pub const depth_max = 64;
+
+/// The largest `ValidateOptions.depth_max`. It bounds the memory that tracks nesting, and leaves room
+/// for the envelope of a JSONL line around a value at `depth_max`.
+/// ASSUMPTION: 8 levels of room. A JSONL envelope takes 3 (jsonl.zig, `line_depth_max`).
+pub const depth_option_max = depth_max + 8;
 
 /// The longest text that `validate` accepts.
 pub const text_bytes_max = std.math.maxInt(u32);
@@ -62,7 +69,7 @@ pub const Problem = enum {
     utf8,
     /// A string uses an escape that the canonical form does not, or leaves out one that it requires.
     escape,
-    /// Containers nest deeper than `depth_max`.
+    /// Containers nest deeper than `ValidateOptions.depth_max`.
     depth,
     /// The text is longer than `text_bytes_max`.
     length,
@@ -78,6 +85,8 @@ pub const Diagnostics = struct {
 pub const ValidateOptions = struct {
     /// Receives the place of a syntax error. Null when the caller does not need it.
     diagnostics: ?*Diagnostics,
+    /// The deepest nesting that the text may have. A value that storage keeps uses `depth_max`.
+    depth_max: u32,
 };
 
 /// One member of an object: the name between its quotes, and its value.
@@ -121,8 +130,9 @@ pub const Members = struct {
 /// Checks that `text` is exactly one JSON value in the canonical form of the file header.
 pub fn validate(text: []const u8, options: ValidateOptions) error{SyntaxError}!void {
     // SUBGOAL: Accept exactly the texts of the canonical form, and no other text.
-    // INVARIANT: Work and memory are bounded for every input. Nesting is counted up to `depth_max`,
-    // and no call depth grows with the input (Tiger Style: no recursion).
+    // INVARIANT: Work and memory are bounded for every input. Nesting is counted up to
+    // `options.depth_max`, and no call depth grows with the input (Tiger Style forbids recursion).
+    // PRECONDITION: `options.depth_max` is above zero and at most `depth_option_max`.
     // INVARIANT: This is the boundary for bytes that nobody has checked: a wire now, a file later.
     // No assert may depend on the bytes of `text`.
 
@@ -221,7 +231,7 @@ fn unasserted(results: anytype) void {
 /// The diagnostics of a rejected text, or null when `validate` accepts it.
 fn rejection(text: []const u8) ?Diagnostics {
     var diagnostics: Diagnostics = .{ .offset = 0, .problem = .grammar };
-    validate(text, .{ .diagnostics = &diagnostics }) catch return diagnostics;
+    validate(text, .{ .diagnostics = &diagnostics, .depth_max = depth_max }) catch return diagnostics;
     return null;
 }
 
@@ -319,6 +329,18 @@ test "nesting is limited at depth_max" {
     // TODO(assert): `at_limit` is null. `past_limit` names the problem `depth`, at the offset of the
     // bracket that passes the limit.
     unasserted(.{ at_limit, past_limit });
+    return error.TodoWriteAssertions;
+}
+
+// Claim: a caller's depth_max of 2 accepts a text nested 2 deep and rejects 3, whatever depth_max says.
+test "the caller's depth limit counts" {
+    var diagnostics: Diagnostics = .{ .offset = 0, .problem = .grammar };
+    const at_limit = validate("[[1]]", .{ .diagnostics = &diagnostics, .depth_max = 2 });
+    const past_limit = validate("[[[1]]]", .{ .diagnostics = &diagnostics, .depth_max = 2 });
+
+    // TODO(assert): `at_limit` succeeds. `past_limit` is error.SyntaxError, and `diagnostics` names
+    // the problem `depth` at offset 2.
+    unasserted(.{ at_limit, past_limit, diagnostics });
     return error.TodoWriteAssertions;
 }
 

@@ -15,7 +15,8 @@
 //! Non-goals in this slice:
 //! - The executable of the parity probe. The agent adds it together with the probe. Its name is
 //!   `storage-probe`, because parity/README.md runs `zig-out/bin/storage-probe`.
-//! - Dependencies. build.zig.zon lists none. AGENTS.md ("Add a library") gives the steps.
+//! - Dependencies other than `uring` (baskingspot), which src/LinuxIo.zig uses. AGENTS.md ("Add a
+//!   library") gives the steps for another.
 //! - The mode that ships. That decision is open (parity/SCOPE.md).
 
 const std = @import("std");
@@ -28,10 +29,13 @@ pub fn build(b: *std.Build) void {
     // SUBGOAL: Offer the library to this build, and to a package that depends on this one.
     // INVARIANT: The module carries the mode. The `zig init` template left it out, and the library's
     // tests then ran in Debug whatever `-Doptimize` said.
+    // INVARIANT: `uring` builds for the same target and mode as the library.
+    const uring = b.dependency("uring", .{ .target = target, .optimize = optimize });
     const library = b.addModule("meatpie", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{.{ .name = "uring", .module = uring.module("uring") }},
     });
 
     // SUBGOAL: Build and install the executable, and run it with `zig build run -- arguments`.
