@@ -16,7 +16,8 @@ from textwrap import dedent
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "check_scaffold.py"
-SKILL = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+SCAFFOLD_PLAYBOOK = (ROOT / "playbooks" / "scaffold.md").read_text(encoding="utf-8")
+TEST_SCAFFOLD_PLAYBOOK = (ROOT / "playbooks" / "test-scaffold.md").read_text(encoding="utf-8")
 SUBGOAL_EXAMPLES = (ROOT / "references" / "subgoal-examples.md").read_text(encoding="utf-8")
 TEST_CLAIMS_GUIDE = (ROOT / "references" / "test-claims-guide.md").read_text(encoding="utf-8")
 
@@ -94,12 +95,12 @@ class DocumentedExamplesTest(ValidatorTestCase):
 
     def test_gotcha_pseudocode_comment_is_a_violation(self) -> None:
         comment = "// Create a map, loop over records, if key exists merge values"
-        self.assertIn(comment, SKILL)
+        self.assertIn(comment, SCAFFOLD_PLAYBOOK)
         self.assert_exit(VIOLATION, "impl", "gotcha.ts", f'function f() {{\n  {comment}\n  throw new Error("TODO");\n}}\n')
 
     def test_gotcha_vague_claim_is_a_violation(self) -> None:
         comment = "// Claim: works properly"
-        self.assertIn(comment, SKILL)
+        self.assertIn(comment, TEST_SCAFFOLD_PLAYBOOK)
         self.assert_exit(VIOLATION, "test", "gotcha.test.ts", f"{comment}\nit('x', () => {{}});\n")
 
 

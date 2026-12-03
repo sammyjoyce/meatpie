@@ -108,6 +108,6 @@ def compact_wal(segments: list[Path], max_bytes: int) -> Path:
 Before you finalize a scaffold file, verify:
 
 - [ ] No comment dictates a specific loop, conditional branch, or local variable name.
-- [ ] Every function has 2 to 4 `SUBGOAL:` blocks. If a function needs more, its boundary from Phase 1 is probably too broad.
+- [ ] Every function has 2 to 4 `SUBGOAL:` blocks. If a function needs more, its boundary is probably too broad.
 - [ ] Each function states its failure modes and concurrency constraints where they apply.
 - [ ] The file compiles or parses cleanly with only idiomatic stubs.
